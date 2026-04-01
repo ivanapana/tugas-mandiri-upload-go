@@ -51,12 +51,44 @@ func UploadFileHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseMultipartForm(10 << 20) // Maksimal 10 MB
 
+	// Mengambil file dari form
 	file, header, err := r.FormFile("fileToUpload")
 	if err != nil {
 		http.Error(w, "Gagal membaca file dari request", http.StatusBadRequest)
 		return
 	}
 	defer file.Close()
+
+	// --- MULAI CHECKLIST VALIDASI TIPE FILE ---
+	buffer := make([]byte, 512)
+	// Menggunakan '=' karena err sudah dideklarasikan di atas
+	_, err = file.Read(buffer) 
+	if err != nil {
+		http.Error(w, "Gagal membaca file", http.StatusBadRequest)
+		return
+	}
+
+	fileType := http.DetectContentType(buffer)
+	fmt.Println("Type:", fileType) // Akan nge-print tipe file di terminal
+
+	allowed := map[string]bool{
+		"image/jpeg": true,
+		"image/png":  true,
+	}
+
+	if !allowed[fileType] {
+		http.Error(w, "Invalid file type. Hanya JPEG dan PNG yang diizinkan.", http.StatusBadRequest)
+		return
+	}
+
+	// PENTING: Mengembalikan posisi pembacaan file ke awal (byte 0)
+	// Jika ini tidak ada, file gambar yang diupload akan rusak (corrupt)!
+	_, err = file.Seek(0, io.SeekStart)
+	if err != nil {
+		http.Error(w, "Gagal memproses file setelah validasi", http.StatusInternalServerError)
+		return
+	}
+	// --- SELESAI VALIDASI TIPE FILE ---
 
 	destPath := filepath.Join("uploads", header.Filename)
 	
